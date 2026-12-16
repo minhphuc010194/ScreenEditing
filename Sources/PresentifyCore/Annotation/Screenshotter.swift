@@ -25,21 +25,43 @@ public enum Screenshotter {
         return image
     }
 
-    public static func renderViewToPNGData(_ view: NSView) -> Data? {
+    public static func renderViewToPNGData(_ view: NSView, background: CGImage? = nil) -> Data? {
         let bounds = view.bounds
         guard bounds.width > 0 && bounds.height > 0 else { return nil }
         guard let rep = view.bitmapImageRepForCachingDisplay(in: bounds) else { return nil }
         view.cacheDisplay(in: bounds, to: rep)
-        return rep.representation(using: .png, properties: [:])
+        guard let background else {
+            return rep.representation(using: .png, properties: [:])
+        }
+        guard let overlay = rep.cgImage,
+              let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(
+                  data: nil,
+                  width: overlay.width,
+                  height: overlay.height,
+                  bitsPerComponent: 8,
+                  bytesPerRow: 0,
+                  space: space,
+                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+              ) else {
+            return nil
+        }
+        let rect = CGRect(x: 0, y: 0, width: overlay.width, height: overlay.height)
+        context.interpolationQuality = .high
+        context.draw(background, in: rect)
+        context.draw(overlay, in: rect)
+        guard let composited = context.makeImage() else { return nil }
+        return NSBitmapImageRep(cgImage: composited).representation(using: .png, properties: [:])
     }
 
     @discardableResult
     public static func saveViewScreenshot(
         _ view: NSView,
         directoryPath: String,
-        playSound: Bool = false
+        playSound: Bool = false,
+        background: CGImage? = nil
     ) -> URL? {
-        guard let pngData = renderViewToPNGData(view) else { return nil }
+        guard let pngData = renderViewToPNGData(view, background: background) else { return nil }
         let targetDir = validateDirectoryPath(directoryPath)
             ?? validateDirectoryPath(AppSettings.defaultScreenshotDirectory)
             ?? URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
@@ -58,6 +80,7 @@ public enum Screenshotter {
             postNotificationIfBundled(title: "Screenshot Saved", body: fileURL.lastPathComponent)
             return fileURL
         } catch {
+            NSLog("[Screenshotter] Failed to write screenshot: %@", String(describing: error))
             return nil
         }
     }

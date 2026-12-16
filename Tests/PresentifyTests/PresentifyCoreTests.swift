@@ -1071,6 +1071,67 @@ final class PresentifyCoreTests: XCTestCase {
         XCTAssertGreaterThan(pixTransitions[1], pixTransitions[2])
     }
 
+    func testScreenshotterCompositesOverlayOnBackground() {
+        let settings = AppSettings(defaults: testDefaults)
+        settings.annotateToolIndicator = false
+        let shortcuts = ShortcutManager(defaults: testDefaults)
+        let canvas = AnnotationCanvasState()
+        let view = AnnotateCanvasView(
+            frame: NSRect(x: 0, y: 0, width: 200, height: 200),
+            canvasState: canvas,
+            settings: settings,
+            shortcutManager: shortcuts
+        )
+        canvas.annotations = [
+            AnnotationItem(
+                mode: .rectangle,
+                startPoint: CGPoint(x: 60, y: 60),
+                endPoint: CGPoint(x: 140, y: 140),
+                isFilled: true,
+                strokeColor: RGBColor(red: 0.0, green: 1.0, blue: 0.0),
+                lineWeight: 4.0
+            )
+        ]
+
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let bgContext = CGContext(
+                  data: nil,
+                  width: 200,
+                  height: 200,
+                  bitsPerComponent: 8,
+                  bytesPerRow: 0,
+                  space: space,
+                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+              ) else {
+            XCTFail("Expected CGContext for background image")
+            return
+        }
+        bgContext.setFillColor(CGColor(red: 1.0, green: 0.0, blue: 0.0, alpha: 1.0))
+        bgContext.fill(CGRect(x: 0, y: 0, width: 200, height: 200))
+        guard let redBackground = bgContext.makeImage() else {
+            XCTFail("Expected solid red background CGImage")
+            return
+        }
+
+        guard let pngData = Screenshotter.renderViewToPNGData(view, background: redBackground),
+              let compositedCG = NSBitmapImageRep(data: pngData)?.cgImage else {
+            XCTFail("Expected composited PNG data")
+            return
+        }
+
+        guard let corner = rgbaPixel(in: compositedCG, at: (x: compositedCG.width / 10, y: compositedCG.height / 10)),
+              let center = rgbaPixel(in: compositedCG, at: (x: compositedCG.width / 2, y: compositedCG.height / 2)) else {
+            XCTFail("Expected pixels from composited image")
+            return
+        }
+        XCTAssertEqual(corner.a, 255)
+        XCTAssertGreaterThan(corner.r, 200)
+        XCTAssertLessThan(corner.g, 60)
+        XCTAssertGreaterThan(center.g, corner.g)
+        XCTAssertGreaterThan(center.g, 60)
+        XCTAssertLessThan(center.r, corner.r)
+    }
+
     func testBlurCanvasRenderingCachingAndFailClosedRedactionInScreenshotter() {
         let settings = AppSettings(defaults: testDefaults)
         settings.annotateToolIndicator = false
