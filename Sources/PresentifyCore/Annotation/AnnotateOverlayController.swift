@@ -2303,10 +2303,34 @@ public final class AnnotateOverlayController {
         canvasView?.removeAllBackdropBlurViews()
     }
 
+    private func captureScreenBehindPanel() -> CGImage? {
+        guard let panel, panel.windowNumber > 0 else { return nil }
+        guard captureManager.requestCaptureAccessIfNeeded() else { return nil }
+        let panelFrame = panel.frame
+        let primaryHeight = NSScreen.screens.first?.frame.height ?? panelFrame.maxY
+        let rect = CGRect(x: panelFrame.minX, y: primaryHeight - panelFrame.maxY, width: panelFrame.width, height: panelFrame.height)
+        return CGWindowListCreateImage(rect, .optionOnScreenBelowWindow, CGWindowID(panel.windowNumber), [.bestResolution])
+    }
+
     @discardableResult
     public func saveScreenshot() -> URL? {
         guard let view = canvasView else { return nil }
-        return Screenshotter.saveViewScreenshot(view, directoryPath: settings.screenshotSaveDirectoryPath)
+        let background = captureScreenBehindPanel()
+        let isMissingRequiredBackground = background == nil && !settings.isWhiteboardActive
+        if isMissingRequiredBackground {
+            toastController.showToast(.screenshot, message: "Screenshot failed: allow Screen Recording in System Settings")
+            return nil
+        }
+        guard let url = Screenshotter.saveViewScreenshot(
+            view,
+            directoryPath: settings.screenshotSaveDirectoryPath,
+            background: background
+        ) else {
+            toastController.showToast(.screenshot, message: "Screenshot failed: could not write file")
+            return nil
+        }
+        toastController.showToast(.screenshot, message: "Screenshot saved to \(url.deletingLastPathComponent().lastPathComponent)")
+        return url
     }
 
     @discardableResult

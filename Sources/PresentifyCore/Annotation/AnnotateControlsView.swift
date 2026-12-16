@@ -94,14 +94,15 @@ public enum ToastKind: String, CaseIterable, Sendable {
     case highlightMode
     case touchDraw
     case lineWeight
+    case screenshot
 }
 
 public struct ToastBannerView: View {
     public let message: String
-    public let onDontShowAgain: () -> Void
+    public let onDontShowAgain: (() -> Void)?
     public let onClose: () -> Void
 
-    public init(message: String, onDontShowAgain: @escaping () -> Void, onClose: @escaping () -> Void) {
+    public init(message: String, onDontShowAgain: (() -> Void)?, onClose: @escaping () -> Void) {
         self.message = message
         self.onDontShowAgain = onDontShowAgain
         self.onClose = onClose
@@ -114,12 +115,14 @@ public struct ToastBannerView: View {
             Text(message)
                 .font(.system(size: 13, weight: .medium))
                 .foregroundStyle(.primary)
-            Button("Don't show again") {
-                onDontShowAgain()
+            if let onDontShowAgain {
+                Button("Don't show again") {
+                    onDontShowAgain()
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .contentShape(Rectangle())
             }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
-            .contentShape(Rectangle())
             Button {
                 onClose()
             } label: {
@@ -157,6 +160,7 @@ public final class ToastWindowController {
         case .highlightMode: return settings.toastHighlightMode
         case .touchDraw: return settings.toastTouchDraw
         case .lineWeight: return settings.toastLineWeight
+        case .screenshot: return true
         }
     }
 
@@ -168,7 +172,7 @@ public final class ToastWindowController {
 
         let contentView = ToastBannerView(
             message: message,
-            onDontShowAgain: { [weak self] in self?.dismissAndDontShowAgain() },
+            onDontShowAgain: kind == .screenshot ? nil : { [weak self] in self?.dismissAndDontShowAgain() },
             onClose: { [weak self] in self?.dismiss() }
         )
 
@@ -205,6 +209,7 @@ public final class ToastWindowController {
             case .highlightMode: settings.toastHighlightMode = false
             case .touchDraw: settings.toastTouchDraw = false
             case .lineWeight: settings.toastLineWeight = false
+            case .screenshot: break
             }
         }
         dismiss()
